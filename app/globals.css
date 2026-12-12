@@ -66,3 +66,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+@layer components {
+  .page-shell { @apply mx-auto max-w-6xl space-y-8 px-6 py-10 sm:py-14; }
+  .page-title { @apply mt-2 text-3xl font-semibold tracking-tight sm:text-4xl; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-teal-400; }
+  .panel { @apply rounded-xl border bg-card p-5 shadow-sm sm:p-6; }
+  .field { @apply w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
+  .notice { @apply rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100; }
+}

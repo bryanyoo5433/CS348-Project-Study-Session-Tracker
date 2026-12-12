@@ -1,58 +1,46 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
-import { AuthButton } from "@/components/auth-button";
-import { Hero } from "@/components/hero";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { ConnectSupabaseSteps } from "@/components/tutorial/connect-supabase-steps";
-import { SignUpUserSteps } from "@/components/tutorial/sign-up-user-steps";
-import { hasEnvVars } from "@/lib/utils";
-import Link from "next/link";
 import { Suspense } from "react";
+import { getCourses, getSessions, validId } from "@/lib/study-sessions";
+import { StudySessionForm } from "@/components/study-session-form";
+import { StudySessionTable } from "@/components/study-session-table";
 
-export default function Home() {
-  return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
-            </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
-          </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          <Hero />
-          <main className="flex-1 flex flex-col gap-6 px-4">
-            <h2 className="font-medium text-xl mb-4">Next steps</h2>
-            {hasEnvVars ? <SignUpUserSteps /> : <ConnectSupabaseSteps />}
-          </main>
+type Params = Promise<{ edit?: string; saved?: string }>;
+
+async function Sessions({ searchParams }: { searchParams: Params }) {
+  const params = await searchParams;
+  try {
+    const [courses, sessions] = await Promise.all([getCourses(), getSessions()]);
+    const editing = typeof params.edit === "string" && validId(params.edit)
+      ? sessions.find(row => String(row.session_id) === params.edit) : undefined;
+    const messages: Record<string, string> = { created: "Session added.", updated: "Session updated.", deleted: "Session deleted." };
+    return <>
+      {typeof params.saved === "string" && messages[params.saved] && <p role="status" className="notice">{messages[params.saved]}</p>}
+      {params.edit && !editing && <p role="alert" className="text-destructive">Session not found. You can add a new session below.</p>}
+      <section id="session-form" className="panel max-w-2xl">
+        <h2 className="mb-5 text-xl font-semibold">{editing ? "Edit session" : "Record a session"}</h2>
+        <StudySessionForm key={editing?.session_id ?? `new-${params.saved ?? ""}`} courses={courses} session={editing} />
+      </section>
+      <section className="panel">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-xl font-semibold">Your sessions</h2>
+          <span className="text-sm text-muted-foreground">{sessions.length} total</span>
         </div>
+        <StudySessionTable sessions={sessions} editable />
+      </section>
+    </>;
+  } catch (error) {
+    return <p role="alert" className="panel text-destructive">{error instanceof Error ? error.message : "Unable to load sessions."} Reload the page to try again.</p>;
+  }
+}
 
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
-            >
-              Supabase
-            </a>
-          </p>
-          <ThemeSwitcher />
-        </footer>
-      </div>
-    </main>
-  );
+export default function Home({ searchParams }: { searchParams: Params }) {
+  return <main className="page-shell">
+    <header>
+      <p className="eyebrow">Study tracker</p>
+      <h1 className="page-title">Make time for learning.</h1>
+      <p className="mt-3 text-muted-foreground">Record your study time, keep notes, and track your progress by course.</p>
+    </header>
+    <Suspense fallback={<p role="status">Loading study sessions…</p>}>
+      <Sessions searchParams={searchParams} />
+    </Suspense>
+  </main>;
 }

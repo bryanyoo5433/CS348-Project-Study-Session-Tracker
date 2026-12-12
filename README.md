@@ -1,109 +1,145 @@
-<a href="https://demo-nextjs-with-supabase.vercel.app/">
-  <img alt="Next.js and Supabase Starter Kit - the fastest way to build apps with Next.js and Supabase" src="https://demo-nextjs-with-supabase.vercel.app/opengraph-image.png">
-  <h1 align="center">Next.js and Supabase Starter Kit</h1>
-</a>
+# CS348 Study Session Tracker
 
-<p align="center">
- The fastest way to build apps with Next.js and Supabase
-</p>
-
-<p align="center">
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#demo"><strong>Demo</strong></a> ·
-  <a href="#deploy-to-vercel"><strong>Deploy to Vercel</strong></a> ·
-  <a href="#clone-and-run-locally"><strong>Clone and run locally</strong></a> ·
-  <a href="#feedback-and-issues"><strong>Feedback and issues</strong></a>
-  <a href="#more-supabase-examples"><strong>More Examples</strong></a>
-</p>
-<br/>
+A database-backed web application built with Next.js, TypeScript, and Supabase/PostgreSQL for CS348 Stages 2 and 3.
 
 ## Features
 
-- Works across the entire [Next.js](https://nextjs.org) stack
-  - App Router
-  - Pages Router
-  - Proxy
-  - Client
-  - Server
-  - It just works!
-- supabase-ssr. A package to configure Supabase Auth to use cookies
-- Password-based authentication block installed via the [Supabase UI Library](https://supabase.com/ui/docs/nextjs/password-based-auth)
-- Styling with [Tailwind CSS](https://tailwindcss.com)
-- Components with [shadcn/ui](https://ui.shadcn.com/)
-- Optional deployment with [Supabase Vercel Integration and Vercel deploy](#deploy-your-own)
-  - Environment variables automatically assigned to Vercel project
+- Add, edit, and delete study sessions.
+- Select courses dynamically from the database.
+- Filter sessions by course and inclusive start/end dates.
+- Display matching sessions, session count, total minutes, and average duration.
 
-## Demo
+The app manages study sessions, not courses. Add courses through Supabase; they appear in the dropdown when the page is refreshed.
 
-You can view a fully working demo at [demo-nextjs-with-supabase.vercel.app](https://demo-nextjs-with-supabase.vercel.app/).
+## Run locally
 
-## Deploy to Vercel
+1. Install dependencies with `npm ci`.
+2. Copy `.env.example` to `.env.local` and enter your own Supabase project URL and publishable key. Never commit `.env.local`; no service-role key is needed.
+3. Use a Supabase project containing the tables described below. For a new database, run `docs/schema.sql`, then `docs/demo-access.sql` and `docs/stage3-indexes.sql` in the Supabase SQL Editor. Do not rerun table creation against existing tables.
+4. Add course rows and optional sample sessions through Supabase. Course codes/names are not seeded or hardcoded by the app.
+5. Start the app:
 
-Vercel deployment will guide you through creating a Supabase account and project.
+```sh
+npm run dev
+```
 
-After installation of the Supabase integration, all relevant environment variables will be assigned to the project so the deployment is fully functioning.
+Open http://localhost:3000 for session management and http://localhost:3000/report for reports.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&project-name=nextjs-with-supabase&repository-name=nextjs-with-supabase&demo-title=nextjs-with-supabase&demo-description=This+starter+configures+Supabase+Auth+to+use+cookies%2C+making+the+user%27s+session+available+throughout+the+entire+Next.js+app+-+Client+Components%2C+Server+Components%2C+Route+Handlers%2C+Server+Actions+and+Middleware.&demo-url=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2F&external-id=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&demo-image=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2Fopengraph-image.png)
+```sh
+# Code checks
+npm run lint
+npx tsc --noEmit
+npm run build
 
-The above will also clone the Starter kit to your GitHub, you can clone that locally and develop locally.
+# Run a production build locally
+npm run start
+```
 
-If you wish to just develop locally and not deploy to Vercel, [follow the steps below](#clone-and-run-locally).
+The starter uses a Google font that may require network access during builds.
 
-## Clone and run locally
+## Database design
 
-1. You'll first need a Supabase project which can be made [via the Supabase dashboard](https://database.new)
+| Table | Columns and constraints |
+| --- | --- |
+| `courses` | `course_id`: generated BIGINT primary key; `code`: unique required text; `name`: required text |
+| `study_sessions` | `session_id`: generated BIGINT primary key; `course_id`: required foreign key; `session_date`: required date; `duration_minutes`: required positive integer; `notes`: optional text |
 
-2. Create a Next.js app using the Supabase Starter template npx command
+`study_sessions.course_id` references `courses.course_id`: one course can have many sessions. The foreign key rejects nonexistent courses. Deleting a course cascades to its sessions; deleting a session does not delete its course.
 
-   ```bash
-   npx create-next-app --example with-supabase with-supabase-app
-   ```
+`docs/schema.sql` contains the table definitions and demo policies. `docs/demo-access.sql` supplies the table grants and can restore the intended policies without recreating tables.
 
-   ```bash
-   yarn create next-app --example with-supabase with-supabase-app
-   ```
+This is a shared, single-user class demo. The supplied RLS policies intentionally allow anonymous and authenticated CRUD; they do not provide private per-user data access. Starter authentication pages remain available but are not required to use the tracker.
 
-   ```bash
-   pnpm create next-app --example with-supabase with-supabase-app
-   ```
+## Code guide
 
-3. Use `cd` to change into the app's directory
+| File | Responsibility |
+| --- | --- |
+| `app/page.tsx` | Session list and add/edit screen; `?edit=ID` selects a row for editing |
+| `components/study-session-form.tsx` | Shared add/edit form, pending/error states, delete confirmation |
+| `app/actions.ts` | Server-side validation and INSERT/UPDATE/DELETE operations |
+| `lib/study-sessions.ts` | Course reads, session reads, related course data, and report filters |
+| `components/study-session-table.tsx` | Shared table for session management and reporting |
+| `app/report/page.tsx` | Filter controls, matching rows, and statistics |
+| `lib/supabase/server.ts` | Supabase client using request cookies and environment configuration |
+| `lib/supabase/proxy.ts` | Session refresh; permits anonymous access to `/` and `/report` |
+| `docs/stage3-indexes.sql` | Course/date report index and a read-only index inspection query |
 
-   ```bash
-   cd with-supabase-app
-   ```
+### Save flow
 
-4. Rename `.env.example` to `.env.local` and update the following:
+The form submits to `saveSession()`. An empty session ID means INSERT; an existing ID means UPDATE restricted by that primary key. PostgreSQL generates IDs for new rows. `deleteSession()` also targets one primary key. After successful writes, the actions revalidate both pages and redirect to a success message.
 
-  ```env
-  NEXT_PUBLIC_SUPABASE_URL=[INSERT SUPABASE PROJECT URL]
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=[INSERT SUPABASE PROJECT API PUBLISHABLE OR ANON KEY]
-  ```
-  > [!NOTE]
-  > This example uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, which refers to Supabase's new **publishable** key format.
-  > Both legacy **anon** keys and new **publishable** keys can be used with this variable name during the transition period. Supabase's dashboard may show `NEXT_PUBLIC_SUPABASE_ANON_KEY`; its value can be used in this example.
-  > See the [full announcement](https://github.com/orgs/supabase/discussions/29260) for more information.
+### Report flow
 
-  Both `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` can be found in [your Supabase project's API settings](https://supabase.com/dashboard/project/_?showConnect=true)
+The report passes URL filter values to `getSessions()`. `.eq()` matches a course, `.gte()` applies the inclusive start date, and `.lte()` applies the inclusive end date. Blank filters are omitted. `courses(code, name)` uses the foreign-key relationship to include course details.
 
-5. You can now run the Next.js local development server:
+Equivalent SQL when all filters are supplied:
 
-   ```bash
-   npm run dev
-   ```
+```sql
+SELECT s.*, c.code, c.name
+FROM study_sessions AS s
+LEFT JOIN courses AS c ON c.course_id = s.course_id
+WHERE s.course_id = $1
+  AND s.session_date >= $2
+  AND s.session_date <= $3
+ORDER BY s.session_date DESC, s.session_id DESC;
+```
 
-   The starter kit should now be running on [localhost:3000](http://localhost:3000/).
+This is an explanatory SQL equivalent; the application uses Supabase API calls. Reads fetch ordered batches until an empty batch is returned, avoiding a single-response row limit.
 
-6. This template comes with the default shadcn/ui style initialized. If you instead want other ui.shadcn styles, delete `components.json` and [re-install shadcn/ui](https://ui.shadcn.com/docs/installation/next)
+Statistics are calculated in TypeScript from the returned sessions: count is the array length, total is the sum of durations, and average is total divided by count, rounded to one decimal place. An empty report displays zero for all statistics.
 
-> Check out [the docs for Local Development](https://supabase.com/docs/guides/getting-started/local-development) to also run Supabase locally.
+## Stage 3 database concepts
 
-## Feedback and issues
+### SQL injection protection
 
-Please file feedback and issues over on the [Supabase GitHub org](https://github.com/supabase/supabase/issues/new/choose).
+The application passes values through Supabase's `.insert()`, `.update()`, `.delete()`, and filter methods. It does not concatenate user input into SQL strings. The underlying PostgREST API generates parameterized queries, keeping values separate from SQL instructions. Table names, column names, and operators are fixed in the source. SQL-looking notes are stored as text rather than executed.
 
-## More Supabase examples
+Server-side ID, calendar-date, and integer-duration validation additionally rejects invalid inputs. Validation is not a substitute for parameterization. RLS controls access separately from SQL injection protection.
 
-- [Next.js Subscription Payments Starter](https://github.com/vercel/nextjs-subscription-payments)
-- [Cookie-based Auth and the Next.js 13 App Router (free course)](https://youtube.com/playlist?list=PL5S4mPUpp4OtMhpnp93EFSo42iQ40XjbF)
-- [Supabase Auth and the Next.js App Router](https://github.com/supabase/supabase/tree/master/examples/auth/nextjs)
+### Indexes and their queries
+
+| Index | Specific use |
+| --- | --- |
+| Primary key on `study_sessions(session_id)` | Locating the row targeted by update/delete |
+| Primary key on `courses(course_id)` | Related course lookups; can support course-ID ordering for dropdown reads |
+| Unique index on `courses(code)` | Enforces unique course codes; the report does not filter by this column |
+| `study_sessions_course_date_idx` on `(course_id, session_date DESC, session_id DESC)` | Report with a selected course and optional date range, matching its date/session-ID ordering |
+
+The report index was added in Supabase during Stage 3; `docs/stage3-indexes.sql` records its definition for reproducibility. It is a B-tree index (PostgreSQL's default), ordered by course, then date, then session ID to break date ties. It does not physically cluster the table. No separate date-only index is included.
+
+The index is best aligned with reports selecting one course. It does not provide the same direct date-range access for an all-courses report. PostgreSQL chooses whether to use it; a sequential scan can be cheaper for small tables. No measured speedup is claimed. Indexes consume storage and add maintenance work to writes. The foreign key itself does not automatically create an index on `study_sessions.course_id`.
+
+### Transactions, isolation, and concurrency
+
+PostgREST runs each database request in a transaction. An individual session write succeeds as a whole or is rolled back on an error. For example, an update with an invalid duration does not partially save its notes. The API manages transaction boundaries; the TypeScript does not issue BEGIN/COMMIT. Separate API calls are separate transactions, and page revalidation is not a database transaction.
+
+The application does not override the API's normal Read Committed isolation. This default prevents dirty reads and is a reasonable choice for simple single-operation writes in this single-user demo. The live role-specific isolation settings have not been independently verified.
+
+A possible multi-user limitation is a stale-form lost update: Alice saves 45 minutes, then Bob saves an old form still containing 30. Row locks coordinate the writes but do not detect the old form. Even Serializable isolation on the save alone does not connect it to the earlier, separate read transaction. A future version check could update only when the row still has the version originally loaded. Version checking is not currently implemented.
+
+Report batches also run in separate transactions. Concurrent changes can shift pagination offsets and cause missing or repeated rows. A future multi-user report could use one database operation for a consistent snapshot. Current statistics describe the fetched rows, not a guaranteed snapshot across multiple requests.
+
+## AI Usage
+
+OpenAI Codex assisted with inspecting the starter, drafting the CRUD/report implementation and documentation, debugging, running technical checks, proposing the report index, and preparing explanations and demo scripts.
+
+The student reviewed the schema, form/action flow, filtering, parameterized queries, B-tree index design, and transaction/isolation behavior through code walkthroughs and follow-up questions. The student applied the report index in Supabase and recorded the project demo. Codex performed the automated checks described below and consulted the official documentation linked here. Automated checks are distinguished from the student's own review; no additional personal testing is claimed.
+
+## Verification and limits
+
+Before the Stage 3 source submission, lint and TypeScript checks passed again. A production build passed with `npm run build -- --webpack`; the default Turbopack build encountered an environment restriction on opening an internal port. This fallback does not change application features.
+
+During Stage 2, automated checks passed for TypeScript, lint, and the production build. Live checks covered course reads, insert/update/delete, foreign-key course selection, date/course filters, changed report totals, and the positive-duration constraint. Actual HTML form submissions were also tested through the running app. Temporary test records were removed. These were HTTP/database checks, not visual browser automation.
+
+The report index's performance and the live API isolation settings have not been benchmarked or independently verified. The project uses small identity IDs; BIGINT values beyond JavaScript's safe integer range would require additional handling. Authentication, course-management UI, optimistic concurrency checks, and cloud hosting of the web app are outside the implemented feature scope.
+
+## Official references
+
+- [Supabase queries and related tables](https://supabase.com/docs/reference/javascript/select)
+- [PostgREST parameterized queries](https://docs.postgrest.org/en/stable/references/configuration.html#db-prepared-statements)
+- [PostgREST transactions and isolation](https://docs.postgrest.org/en/stable/references/transactions.html)
+- [PostgreSQL multicolumn indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
+- [PostgreSQL constraints](https://www.postgresql.org/docs/17/ddl-constraints.html)
+- [PostgreSQL transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html)
+- [Next.js server actions](https://nextjs.org/docs/app/getting-started/updating-data)
+- [Next.js revalidatePath](https://nextjs.org/docs/app/api-reference/functions/revalidatePath)
